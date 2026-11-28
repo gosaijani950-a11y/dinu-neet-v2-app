@@ -8,7 +8,19 @@ import { SecretChatEngine } from './components/SecretChatEngine';
 import { DinuFloatingAI } from './components/DinuFloatingAI';
 import { AdminCommandCenterV2 } from './components/AdminCommandCenterV2';
 import { MasterToolsHub } from './components/MasterToolsHub';
+import { NeetReadinessCommandView } from './components/NeetReadinessCommandView';
+import { OfflineVaultManagerView } from './components/OfflineVaultManagerView';
+import { FormulaRevisionBank } from './components/FormulaRevisionBank';
+import { ExamTimerAndWorkPlanner } from './components/ExamTimerAndWorkPlanner';
 import { offlineVault, StudyFolderItem } from './services/offlineVaultDB';
+import {
+  normalizeUsername,
+  normalizeAccessCode,
+  safeJsonParse,
+  safeLocalStorageGet,
+  safeLocalStorageSet,
+  safeLocalStorageRemove,
+} from './services/runtimeIntegrityGuard';
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -26,7 +38,6 @@ const REPORT_REASONS = [
 ];
 
 export default function App() {
-  // Navigation Stack for Dedicated "← Back" vs "Home"
   const [navStack, setNavStack] = useState<string[]>(['home']);
   const currentScreen = navStack[navStack.length - 1];
 
@@ -34,35 +45,43 @@ export default function App() {
   const goBack = () => setNavStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : ['home']));
   const goHome = () => setNavStack(['home']);
 
-  // Auth & User Profile State
-  const [currentUser, setCurrentUser] = useState<any>(() => {
-    const saved = localStorage.getItem('dinu_v2_user');
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [currentUser, setCurrentUser] = useState<any>(() =>
+    safeJsonParse<any>(safeLocalStorageGet('dinu_v2_user'), null)
+  );
   const [authMode, setAuthMode] = useState<'login' | 'signup' | 'reset' | 'forgot_both'>('login');
-  const [form, setForm] = useState({ name: '', username: '', mobile: '', securityCode: '', secretCode: '' });
+  const [form, setForm] = useState({
+    name: '',
+    username: '',
+    mobile: '',
+    securityCode: '',
+    secretCode: '',
+  });
 
-  // Live Online Count, Lock Screen, Admin & Hidden Gesture Vaults
   const [onlineCount, setOnlineCount] = useState(1);
   const [lockConfig, setLockConfig] = useState<any>(null);
-  const [isUnlockedLocally, setIsUnlockedLocally] = useState(() => sessionStorage.getItem('dinu_key_ok') === '1');
+  const [isUnlockedLocally, setIsUnlockedLocally] = useState(
+    () => sessionStorage.getItem('dinu_key_ok') === '1'
+  );
   const [accessKeyInput, setAccessKeyInput] = useState('');
 
   const [showAdminLogin, setShowAdminLogin] = useState(false);
   const [adminPassInput, setAdminPassInput] = useState('');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
 
-  // Double-Tap Logo -> Hidden Slot #1 (Secret Formula & Cheat-Sheet Drawer)
   const [showHiddenSlot1, setShowHiddenSlot1] = useState(false);
-  // Double-Tap Theme -> Hidden XYZ Vault (PIN-Protected Secret Notes)
   const [showHiddenXyzVault, setShowHiddenXyzVault] = useState(false);
   const [xyzPinInput, setXyzPinInput] = useState('');
   const [xyzUnlocked, setXyzUnlocked] = useState(false);
-  const [xyzSecretNote, setXyzSecretNote] = useState(() => localStorage.getItem('dinu_xyz_note') || '');
+  const [xyzSecretNote, setXyzSecretNote] = useState(
+    () => safeLocalStorageGet('dinu_xyz_note') || ''
+  );
 
-  // Study Vault Folders, Community Chat & Question Reporting
   const [vaultItems, setVaultItems] = useState<StudyFolderItem[]>([]);
-  const [newFolderItem, setNewFolderItem] = useState({ folder: 'My Physics Notes', title: '', content: '' });
+  const [newFolderItem, setNewFolderItem] = useState({
+    folder: 'My Physics Notes',
+    title: '',
+    content: '',
+  });
   const [communityMsgs, setCommunityMsgs] = useState<any[]>([]);
   const [communityInput, setCommunityInput] = useState('');
 
@@ -70,11 +89,9 @@ export default function App() {
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reportNote, setReportNote] = useState('');
 
-  // Secret Chat Peer Selection
   const [allPeers, setAllPeers] = useState<any[]>([]);
   const [activePeer, setActivePeer] = useState<any | null>(null);
 
-  // Live NEET UG 2027 Countdown Ticker
   const [countdownText, setCountdownText] = useState('');
   useEffect(() => {
     const target = new Date('2027-05-02T14:00:00+05:30').getTime();
@@ -88,7 +105,6 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Global Realtime Presence (🟢 Online Count) & App Lock Listener
   useEffect(() => {
     supabase
       .from('app_lock_config')
@@ -122,7 +138,6 @@ export default function App() {
     };
   }, [currentUser?.id]);
 
-  // Load Vault, Peers & Community Messages
   useEffect(() => {
     if (!currentUser) return;
     offlineVault.getStudyVaultItems().then(setVaultItems);
@@ -144,9 +159,13 @@ export default function App() {
 
     const commChannel = supabase
       .channel('public_community_chat')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'community_messages' }, (payload) => {
-        setCommunityMsgs((prev) => [...prev.slice(-99), payload.new]);
-      })
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'community_messages' },
+        (payload) => {
+          setCommunityMsgs((prev) => [...prev.slice(-99), payload.new]);
+        }
+      )
       .subscribe();
 
     return () => {
@@ -154,7 +173,6 @@ export default function App() {
     };
   }, [currentUser]);
 
-  // Record Quiz Attempt & Sync Shield/Leaderboard
   const handleAttemptComplete = async (correct: number, wrong: number) => {
     if (!currentUser || (correct === 0 && wrong === 0)) return;
     const scoreDelta = correct * 4 - wrong;
@@ -185,10 +203,9 @@ export default function App() {
 
     await supabase.rpc('sync_shield_and_protectors', { p_user_id: currentUser.id });
     setCurrentUser(updated);
-    localStorage.setItem('dinu_v2_user', JSON.stringify(updated));
+    safeLocalStorageSet('dinu_v2_user', JSON.stringify(updated));
   };
 
-  // Send Community Chat Message (Auto-trimmed to latest 100 in DB)
   const sendCommunityMessage = async () => {
     const txt = communityInput.trim();
     if (!txt || !currentUser) return;
@@ -201,49 +218,52 @@ export default function App() {
     });
   };
 
-  // Auth Submit (Sign Up, Login, Cross-Code Reset)
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanUser = normalizeUsername(form.username);
+    const cleanSec = normalizeAccessCode(form.securityCode);
+    const cleanSecret = normalizeAccessCode(form.secretCode);
+
     if (authMode === 'signup') {
       const { data, error } = await supabase
         .from('students')
         .insert({
           name: form.name.trim(),
-          username: form.username.trim().toLowerCase(),
+          username: cleanUser,
           mobile: form.mobile.trim(),
-          security_code: form.securityCode.trim(),
-          secret_code: form.secretCode.trim(),
+          security_code: cleanSec,
+          secret_code: cleanSecret,
         })
         .select()
         .single();
       if (error) return alert(error.message);
-      localStorage.setItem('dinu_v2_user', JSON.stringify(data));
+      safeLocalStorageSet('dinu_v2_user', JSON.stringify(data));
       setCurrentUser(data);
     } else if (authMode === 'login') {
       const { data, error } = await supabase
         .from('students')
         .select('*')
-        .eq('username', form.username.trim().toLowerCase())
-        .eq('security_code', form.securityCode.trim())
+        .eq('username', cleanUser)
+        .eq('security_code', cleanSec)
         .single();
       if (error || !data) return alert('Invalid Username or Security Code!');
       await supabase.rpc('sync_shield_and_protectors', { p_user_id: data.id });
-      localStorage.setItem('dinu_v2_user', JSON.stringify(data));
+      safeLocalStorageSet('dinu_v2_user', JSON.stringify(data));
       setCurrentUser(data);
     } else if (authMode === 'reset') {
       const { data: user } = await supabase
         .from('students')
         .select('*')
-        .eq('username', form.username.trim().toLowerCase())
+        .eq('username', cleanUser)
         .single();
       if (!user) return alert('Username not found!');
 
-      if (user.secret_code === form.secretCode.trim() && form.securityCode) {
-        await supabase.from('students').update({ security_code: form.securityCode.trim() }).eq('id', user.id);
+      if (user.secret_code === cleanSecret && cleanSec) {
+        await supabase.from('students').update({ security_code: cleanSec }).eq('id', user.id);
         alert('Security Code updated! Please login now.');
         setAuthMode('login');
-      } else if (user.security_code === form.securityCode.trim() && form.secretCode) {
-        await supabase.from('students').update({ secret_code: form.secretCode.trim() }).eq('id', user.id);
+      } else if (user.security_code === cleanSec && cleanSecret) {
+        await supabase.from('students').update({ secret_code: cleanSecret }).eq('id', user.id);
         alert('Secret Code updated! Please login now.');
         setAuthMode('login');
       } else {
@@ -252,13 +272,13 @@ export default function App() {
     }
   };
 
-  // Emergency Box Ticket
   const handleSendEmergencyTicket = async () => {
-    if (!form.username.trim()) return alert('Please enter your Username first!');
+    const cleanUser = normalizeUsername(form.username);
+    if (!cleanUser) return alert('Please enter your Username first!');
     const { data: user } = await supabase
       .from('students')
       .select('*')
-      .eq('username', form.username.trim().toLowerCase())
+      .eq('username', cleanUser)
       .single();
     if (!user) return alert('Username not found!');
 
@@ -275,7 +295,6 @@ export default function App() {
     alert('🚨 Emergency Ticket sent to Master Admin!');
   };
 
-  // 7-Reason Question Report Submit
   const submitQuestionReport = async () => {
     if (!reportingQuestion || !currentUser) return;
     await supabase.from('question_reports').insert({
@@ -290,7 +309,6 @@ export default function App() {
     setReportNote('');
   };
 
-  // REAL-TIME FULL-SCREEN LOCK GUARD
   if (lockConfig?.is_locked && !isUnlockedLocally && !isAdminOpen) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center space-y-4">
@@ -307,7 +325,9 @@ export default function App() {
         />
         <button
           onClick={async () => {
-            const { data: ok } = await supabase.rpc('verify_and_consume_key', { p_key: accessKeyInput.trim() });
+            const { data: ok } = await supabase.rpc('verify_and_consume_key', {
+              p_key: accessKeyInput.trim(),
+            });
             if (ok) {
               sessionStorage.setItem('dinu_key_ok', '1');
               setIsUnlockedLocally(true);
@@ -319,19 +339,10 @@ export default function App() {
         >
           🔓 Unlock App Now
         </button>
-        <a
-          href={`https://wa.me/${lockConfig.whatsapp_number}?text=${encodeURIComponent('Access key 🔑 ?')}`}
-          target="_blank"
-          rel="noreferrer"
-          className="text-xs text-emerald-400 underline font-bold"
-        >
-          📲 Ask Admin on WhatsApp for Access Key
-        </a>
       </div>
     );
   }
 
-  // AUTH SCREEN
   if (!currentUser) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-center p-5">
@@ -372,7 +383,9 @@ export default function App() {
             {authMode !== 'forgot_both' && (
               <input
                 required={authMode !== 'reset'}
-                placeholder={authMode === 'reset' ? 'New or Existing Security Code' : 'Security Code'}
+                placeholder={
+                  authMode === 'reset' ? 'New or Existing Security Code' : 'Security Code'
+                }
                 value={form.securityCode}
                 onChange={(e) => setForm({ ...form, securityCode: e.target.value })}
                 className="w-full bg-slate-800 rounded-xl px-3 py-2.5 outline-none"
@@ -382,7 +395,11 @@ export default function App() {
             {(authMode === 'signup' || authMode === 'reset') && (
               <input
                 required={authMode === 'signup'}
-                placeholder={authMode === 'reset' ? 'New or Existing Secret Code' : 'Secret Code (Private Chat & Reset)'}
+                placeholder={
+                  authMode === 'reset'
+                    ? 'New or Existing Secret Code'
+                    : 'Secret Code (Private Chat & Reset)'
+                }
                 value={form.secretCode}
                 onChange={(e) => setForm({ ...form, secretCode: e.target.value })}
                 className="w-full bg-slate-800 rounded-xl px-3 py-2.5 outline-none"
@@ -391,25 +408,22 @@ export default function App() {
 
             {authMode !== 'forgot_both' && (
               <button type="submit" className="w-full py-3 rounded-xl bg-cyan-600 font-black text-xs">
-                {authMode === 'signup' ? '🚀 Create Account' : authMode === 'login' ? '🔓 Login' : '🔄 Reset Code'}
+                {authMode === 'signup'
+                  ? '🚀 Create Account'
+                  : authMode === 'login'
+                  ? '🔓 Login'
+                  : '🔄 Reset Code'}
               </button>
             )}
           </form>
 
           {authMode === 'forgot_both' && (
             <div className="space-y-2 pt-1 text-xs">
-              <a
-                href={`https://wa.me/${lockConfig?.whatsapp_number || '910000000000'}?text=${encodeURIComponent(
-                  `Hello Admin, I forgot both my Security & Secret codes for Username: @${form.username}. Please help reset my DINU NEET account.`
-                )}`}
-                target="_blank"
-                rel="noreferrer"
-                className="block w-full text-center py-2.5 rounded-xl bg-emerald-600 font-black"
+              <button
+                onClick={handleSendEmergencyTicket}
+                className="w-full py-2.5 rounded-xl bg-rose-600 font-black"
               >
-                📲 1. Message Admin on WhatsApp (Auto-Filled)
-              </a>
-              <button onClick={handleSendEmergencyTicket} className="w-full py-2.5 rounded-xl bg-rose-600 font-black">
-                🚨 2. Send Ticket to Admin Emergency Box
+                🚨 Send Ticket to Admin Emergency Box
               </button>
             </div>
           )}
@@ -430,7 +444,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#060911] text-slate-900 dark:text-white flex flex-col">
-      {/* MASTER SINGLE-ROW TOP COMMAND HEADER */}
       <TopCommandHeader
         isSubScreen={navStack.length > 1 || Boolean(activePeer)}
         screenTitle={activePeer ? `@${activePeer.username}` : currentScreen.toUpperCase()}
@@ -440,10 +453,14 @@ export default function App() {
           goHome();
         }}
         onRefreshSync={async () => {
-          const { data } = await supabase.from('students').select('*').eq('id', currentUser.id).single();
+          const { data } = await supabase
+            .from('students')
+            .select('*')
+            .eq('id', currentUser.id)
+            .single();
           if (data) {
             setCurrentUser(data);
-            localStorage.setItem('dinu_v2_user', JSON.stringify(data));
+            safeLocalStorageSet('dinu_v2_user', JSON.stringify(data));
           }
           await offlineVault.syncChaptersFromWorker(import.meta.env.VITE_CLOUDFLARE_WORKER_URL);
         }}
@@ -455,10 +472,14 @@ export default function App() {
           setShowHiddenXyzVault(true);
         }}
         onOpenStreakModal={() =>
-          alert(`🔥 Current Streak: ${currentUser.streak_days} Days | Freezes Available: ${currentUser.streak_freezes}`)
+          alert(
+            `🔥 Current Streak: ${currentUser.streak_days} Days | Freezes Available: ${currentUser.streak_freezes}`
+          )
         }
         onOpenShieldModal={() =>
-          alert(`🛡️ Shield League: ${currentUser.shield_tier} | Monthly Protectors Left: ${currentUser.shield_protectors_left}`)
+          alert(
+            `🛡️ Shield League: ${currentUser.shield_tier} | Monthly Protectors Left: ${currentUser.shield_protectors_left}`
+          )
         }
         onOpenNotifications={() => navigateTo('notifications')}
         onOpenProfile={() => navigateTo('profile')}
@@ -470,32 +491,60 @@ export default function App() {
         unreadNotifications={1}
       />
 
-      {/* LIVE COUNTDOWN TICKER */}
       <div className="bg-emerald-500/10 border-b border-emerald-500/20 px-3 py-1 flex items-center justify-between text-[11px] font-bold">
-        <span className="text-emerald-600 dark:text-emerald-400">🎯 NEET UG 2027: {countdownText}</span>
+        <span className="text-emerald-600 dark:text-emerald-400">
+          🎯 NEET UG 2027: {countdownText}
+        </span>
         <span className="text-amber-500">🛡️ {currentUser.shield_tier} League</span>
       </div>
 
-      {/* MAIN SCREEN ROUTER */}
       <main className="flex-1">
         {currentScreen === 'home' && (
           <div className="p-3 space-y-4 pb-28">
             <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 border border-indigo-500/30 text-white space-y-2.5">
               <div className="text-xs font-black text-cyan-400">DAILY 650+ RANK BOOSTER MISSION</div>
               <p className="text-xs text-slate-300">
-                Welcome back, <b>{currentUser.name}</b>! Your 4-Level Adaptive Drill & 4D NTA CBT Simulator are ready.
+                Welcome back, <b>{currentUser.name}</b>! Access your Readiness Analytics, Formula Bank,
+                Study Timer, and Offline Vault anytime.
               </p>
+              <div className="grid grid-cols-2 gap-2 pt-1 text-xs font-black">
+                <button
+                  onClick={() => navigateTo('practice')}
+                  className="py-2.5 rounded-xl bg-emerald-600 text-white shadow active:scale-95"
+                >
+                  ⚡ Start Drill
+                </button>
+                <button
+                  onClick={() => navigateTo('readiness')}
+                  className="py-2.5 rounded-xl bg-cyan-600 text-white shadow active:scale-95"
+                >
+                  📊 Readiness Hub
+                </button>
+                <button
+                  onClick={() => navigateTo('formulas')}
+                  className="py-2 rounded-xl bg-indigo-600 text-white shadow active:scale-95"
+                >
+                  📐 Formula Bank
+                </button>
+                <button
+                  onClick={() => navigateTo('timer')}
+                  className="py-2 rounded-xl bg-amber-600 text-white shadow active:scale-95"
+                >
+                  ⏱️ Study Timer
+                </button>
+              </div>
               <button
-                onClick={() => navigateTo('practice')}
-                className="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-black shadow active:scale-95"
+                onClick={() => navigateTo('vault')}
+                className="w-full py-2 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-xs font-bold"
               >
-                ⚡ Start Today&apos;s Drill
+                💾 Offline Vault & 3-7-21d Mistake Queue
               </button>
             </div>
 
-            {/* PERSONAL STUDY VAULT & CUSTOM FOLDERS */}
             <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="text-xs font-black text-amber-500">📁 My Personal Study Vault (Phone Local Storage)</div>
+              <div className="text-xs font-black text-amber-500">
+                📁 My Personal Study Vault (Phone Local Storage)
+              </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <input
                   placeholder="Folder Name"
@@ -552,14 +601,16 @@ export default function App() {
               </div>
             </div>
 
-            {/* LIVE GLOBAL COMMUNITY CHAT (LATEST 100 AUTO-TRIM) */}
             <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="text-xs font-black text-emerald-500">💬 All-India Aspirants Live Community (Latest 100)</div>
+              <div className="text-xs font-black text-emerald-500">
+                💬 All-India Aspirants Live Community (Latest 100)
+              </div>
               <div className="max-h-44 overflow-y-auto space-y-1.5 bg-slate-950/60 p-2.5 rounded-xl text-[11px]">
                 {communityMsgs.map((m) => (
                   <div key={m.id}>
                     <span className="font-black text-cyan-400">@{m.sender_username}</span>{' '}
-                    <span className="text-[9px] text-amber-400">[{m.sender_shield}]</span>: {m.message_text}
+                    <span className="text-[9px] text-amber-400">[{m.sender_shield}]</span>:{' '}
+                    {m.message_text}
                   </div>
                 ))}
               </div>
@@ -571,7 +622,10 @@ export default function App() {
                   placeholder="Discuss NEET doubts with peers..."
                   className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-xl px-3 py-2 outline-none"
                 />
-                <button onClick={sendCommunityMessage} className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold">
+                <button
+                  onClick={sendCommunityMessage}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+                >
                   Post
                 </button>
               </div>
@@ -586,6 +640,16 @@ export default function App() {
           />
         )}
 
+        {currentScreen === 'readiness' && (
+          <NeetReadinessCommandView onStartRecommendedDrill={() => navigateTo('practice')} />
+        )}
+
+        {currentScreen === 'formulas' && <FormulaRevisionBank />}
+
+        {currentScreen === 'timer' && <ExamTimerAndWorkPlanner />}
+
+        {currentScreen === 'vault' && <OfflineVaultManagerView />}
+
         {currentScreen === 'arena' && (
           <ArenaShieldLeaderboard
             currentUser={currentUser}
@@ -595,10 +659,16 @@ export default function App() {
 
         {currentScreen === 'chat' &&
           (activePeer ? (
-            <SecretChatEngine currentUser={currentUser} peerUser={activePeer} onBack={() => setActivePeer(null)} />
+            <SecretChatEngine
+              currentUser={currentUser}
+              peerUser={activePeer}
+              onBack={() => setActivePeer(null)}
+            />
           ) : (
             <div className="p-3 space-y-2 pb-28">
-              <div className="text-xs font-black text-cyan-400 mb-2">🔒 Select Aspirant for Secret Encrypted Chat</div>
+              <div className="text-xs font-black text-cyan-400 mb-2">
+                🔒 Select Aspirant for Secret Encrypted Chat
+              </div>
               {allPeers.map((p) => (
                 <button
                   key={p.id}
@@ -619,7 +689,7 @@ export default function App() {
             currentUser={currentUser}
             onOpenAdmin={() => setShowAdminLogin(true)}
             onLogout={() => {
-              localStorage.removeItem('dinu_v2_user');
+              safeLocalStorageRemove('dinu_v2_user');
               setCurrentUser(null);
             }}
           />
@@ -629,10 +699,22 @@ export default function App() {
           <div className="p-4 space-y-3 pb-28 text-xs">
             <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
               <div className="text-base font-black text-cyan-400">{currentUser.name}</div>
-              <div>Username: <b>@{currentUser.username}</b></div>
-              <div>Mobile: <b>{currentUser.mobile}</b></div>
-              <div>Shield League: <b className="text-amber-400">{currentUser.shield_tier} ({currentUser.shield_protectors_left} Protectors)</b></div>
-              <div>Net Rank Points: <b className="text-emerald-400">{currentUser.net_rank_points || 0} pts</b></div>
+              <div>
+                Username: <b>@{currentUser.username}</b>
+              </div>
+              <div>
+                Mobile: <b>{currentUser.mobile}</b>
+              </div>
+              <div>
+                Shield League:{' '}
+                <b className="text-amber-400">
+                  {currentUser.shield_tier} ({currentUser.shield_protectors_left} Protectors)
+                </b>
+              </div>
+              <div>
+                Net Rank Points:{' '}
+                <b className="text-emerald-400">{currentUser.net_rank_points || 0} pts</b>
+              </div>
             </div>
           </div>
         )}
@@ -646,34 +728,52 @@ export default function App() {
         )}
       </main>
 
-      {/* HIDDEN SLOT #1: DOUBLE-TAP LOGO FORMULA & NCERT CHEAT-SHEET DRAWER */}
       {showHiddenSlot1 && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-5">
           <div className="w-full max-w-sm bg-slate-900 border border-cyan-500/40 rounded-3xl p-4 space-y-3 text-white text-xs">
             <div className="flex justify-between items-center">
-              <span className="font-black text-cyan-400">⚡ Secret Formula & Rapid Revision Drawer</span>
-              <button onClick={() => setShowHiddenSlot1(false)} className="px-2 py-1 bg-slate-800 rounded">✕</button>
+              <span className="font-black text-cyan-400">
+                ⚡ Secret Formula & Rapid Revision Drawer
+              </span>
+              <button
+                onClick={() => setShowHiddenSlot1(false)}
+                className="px-2 py-1 bg-slate-800 rounded"
+              >
+                ✕
+              </button>
             </div>
             <div className="space-y-1.5 text-[11px] text-slate-300">
-              <div className="p-2 rounded-lg bg-slate-800"><b>Optics:</b> β = λD/d | Power P = 100/f(cm)</div>
-              <div className="p-2 rounded-lg bg-slate-800"><b>Thermo:</b> ΔG = ΔH - TΔS (Spontaneous if ΔG &lt; 0)</div>
-              <div className="p-2 rounded-lg bg-slate-800"><b>Genetics:</b> Chargaff&apos;s Rule: A + G = T + C</div>
+              <div className="p-2 rounded-lg bg-slate-800">
+                <b>Optics:</b> β = λD/d | Power P = 100/f(cm)
+              </div>
+              <div className="p-2 rounded-lg bg-slate-800">
+                <b>Thermo:</b> ΔG = ΔH - TΔS (Spontaneous if ΔG &lt; 0)
+              </div>
+              <div className="p-2 rounded-lg bg-slate-800">
+                <b>Genetics:</b> Chargaff&apos;s Rule: A + G = T + C
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* HIDDEN XYZ VAULT: DOUBLE-TAP THEME ICON PIN-LOCKED PERSONAL LOCKER */}
       {showHiddenXyzVault && (
         <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-5">
           <div className="w-full max-w-sm bg-slate-900 border border-purple-500/40 rounded-3xl p-4 space-y-3 text-white text-xs">
             <div className="flex justify-between items-center">
               <span className="font-black text-purple-400">🔐 Hidden XYZ Personal Vault</span>
-              <button onClick={() => setShowHiddenXyzVault(false)} className="px-2 py-1 bg-slate-800 rounded">✕</button>
+              <button
+                onClick={() => setShowHiddenXyzVault(false)}
+                className="px-2 py-1 bg-slate-800 rounded"
+              >
+                ✕
+              </button>
             </div>
             {!xyzUnlocked ? (
               <div className="space-y-2">
-                <p className="text-slate-400 text-[11px]">Enter your Secret Code to unlock your private device-only locker:</p>
+                <p className="text-slate-400 text-[11px]">
+                  Enter your Secret Code to unlock your private device-only locker:
+                </p>
                 <input
                   type="password"
                   value={xyzPinInput}
@@ -698,25 +798,33 @@ export default function App() {
                   value={xyzSecretNote}
                   onChange={(e) => {
                     setXyzSecretNote(e.target.value);
-                    localStorage.setItem('dinu_xyz_note', e.target.value);
+                    safeLocalStorageSet('dinu_xyz_note', e.target.value);
                   }}
                   placeholder="Write private notes, links, or passwords (Stored 100% locally on your phone)..."
                   className="w-full bg-slate-800 rounded-xl p-3 outline-none"
                 />
-                <div className="text-[10px] text-emerald-400">✓ Auto-saved locally on this device only.</div>
+                <div className="text-[10px] text-emerald-400">
+                  ✓ Auto-saved locally on this device only.
+                </div>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* 7-REASON QUESTION REPORT BOTTOM SHEET */}
       {reportingQuestion && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-end">
           <div className="w-full bg-slate-900 border-t border-slate-800 rounded-t-3xl p-4 space-y-3 text-white text-xs">
             <div className="flex justify-between items-center">
-              <span className="font-black text-rose-400">🚩 Report Question ({reportingQuestion.id})</span>
-              <button onClick={() => setReportingQuestion(null)} className="px-2 py-1 bg-slate-800 rounded">✕</button>
+              <span className="font-black text-rose-400">
+                🚩 Report Question ({reportingQuestion.id})
+              </span>
+              <button
+                onClick={() => setReportingQuestion(null)}
+                className="px-2 py-1 bg-slate-800 rounded"
+              >
+                ✕
+              </button>
             </div>
             <select
               value={reportReason}
@@ -724,7 +832,9 @@ export default function App() {
               className="w-full bg-slate-800 rounded-xl px-3 py-2.5 font-bold"
             >
               {REPORT_REASONS.map((r) => (
-                <option key={r} value={r}>{r}</option>
+                <option key={r} value={r}>
+                  {r}
+                </option>
               ))}
             </select>
             <input
@@ -733,14 +843,16 @@ export default function App() {
               placeholder="Optional explanation or NCERT page number..."
               className="w-full bg-slate-800 rounded-xl px-3 py-2.5"
             />
-            <button onClick={submitQuestionReport} className="w-full py-3 rounded-xl bg-rose-600 font-black">
+            <button
+              onClick={submitQuestionReport}
+              className="w-full py-3 rounded-xl bg-rose-600 font-black"
+            >
               Submit Report
             </button>
           </div>
         </div>
       )}
 
-      {/* SECRET ADMIN LOGIN MODAL */}
       {showAdminLogin && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-5">
           <div className="w-full max-w-xs bg-slate-900 border border-amber-500/40 rounded-2xl p-4 space-y-3 text-white text-xs">
@@ -753,7 +865,10 @@ export default function App() {
               className="w-full bg-slate-800 rounded-xl px-3 py-2.5 outline-none"
             />
             <div className="flex gap-2">
-              <button onClick={() => setShowAdminLogin(false)} className="flex-1 py-2 rounded-xl bg-slate-800 font-bold">
+              <button
+                onClick={() => setShowAdminLogin(false)}
+                className="flex-1 py-2 rounded-xl bg-slate-800 font-bold"
+              >
                 Cancel
               </button>
               <button
@@ -774,10 +889,8 @@ export default function App() {
 
       {isAdminOpen && <AdminCommandCenterV2 onClose={() => setIsAdminOpen(false)} />}
 
-      {/* FLOATING DINU AI SOLVER */}
       <DinuFloatingAI />
 
-      {/* FIXED 4-TAB BOTTOM NAVIGATION DOCK */}
       {!activePeer && (
         <nav className="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 py-1.5 text-[11px] font-black">
           {[
